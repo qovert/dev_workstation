@@ -32,6 +32,7 @@ homebrew_installed_packages:
   - python
   - tree
   - wget
+  - yazi
   - yq
   - zsh
 
@@ -115,14 +116,18 @@ fedora_packages:
   - btop
   - code
   - direnv
+  - fd-find
   - flatpak
   - fuse-libs
   - gh
   - git
   - jq
   - ncdu
+  - poppler-utils
   - powershell
+  - ripgrep
   - tree
+  - unzip
   - vim
   - wget
   - yq
@@ -136,29 +141,34 @@ fedora_gnome_packages:
 # =============================================================================
 # Fedora — sway session (configure_sway must be true)
 # Works on Fedora Sway Spin or alongside GNOME on Fedora Workstation.
-# Configs for sway, waybar, sunshine and wayvnc come from chezmoi.
+# Configs for sway, waybar, swaync, sunshine and wayvnc come from chezmoi.
 # =============================================================================
 sway_packages:
+  - SwayNotificationCenter
   - blueman
   - cliphist
   - dconf
   - fuzzel
+  - gamemode
   - gamescope  # wraps XWayland games at native res on the 1.5x output
   - ghostty  # sway $term; Ptyxis stays for GNOME
   - grim
+  - jetbrains-mono-fonts-all
   - jq
   - lxqt-policykit
-  - mako
   - network-manager-applet
+  - papirus-icon-theme
   - pavucontrol
   - playerctl
   - slurp
+  - swappy  # Wayland screenshot editor (grim | swappy -f -)
   - sway
   - sway-config-fedora
   - sway-systemd
   - swaybg
   - swayidle
   - swaylock
+  - unzip
   - waybar
   - wl-clipboard
   - xdg-desktop-portal
@@ -167,7 +177,8 @@ sway_packages:
 
 sway_enable_sunshine: true  # Moonlight streaming host (lizardbyte COPR)
 sway_enable_wayvnc: false   # VNC fallback with clipboard sync; also uncomment its exec in the sway config
-sway_configure_firewall: true  # set default zone to public; allow Sunshine only on tailscale0
+sway_configure_firewall: true  # drop all LAN inbound; allow SSH + Sunshine only on tailscale0
+sway_firewall_default_zone: drop
 sway_tailscale_interface: tailscale0
 sway_tailscale_services:
   - ssh
@@ -259,6 +270,11 @@ omp_version: "33.4.2"
 omp_checksums:
   amd64: "sha256:87817a0cdc77ebb8d037784bc13544966e4a3010dd4f18ebf0ebcb306e284aa2"
   arm64: "sha256:0b7624ee34f11d616d8d0f03a3762518d379b14e89d2d34928281975eccbd0f2"
+
+yazi_version: "26.9.1"
+yazi_checksums:
+  x86_64: "sha256:a02fe91d3304294048c681f010f1100856872a4e98ecf6927328e888d40a6ad2"
+  aarch64: "sha256:02807f08d6b589b65b7516a4e259d83f5995d7a23bb12b3a155141385b370b3a"
 
 # =============================================================================
 # oh-my-posh themes (pinned to omp_version tag)

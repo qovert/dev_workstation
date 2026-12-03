@@ -90,12 +90,14 @@ All other values in `default.config.yml` are reasonable defaults — override on
 
 ### Fedora sway session (`configure_sway: true`)
 - Works on Fedora Sway Spin or alongside GNOME on Fedora Workstation; installs sway, `sway-systemd`, waybar, fuzzel,
-  swaylock/swayidle, mako, cliphist, and both `wlr` and `gtk` portals
+  `SwayNotificationCenter` (`swaync`), swaylock/swayidle, cliphist, `swappy`, `gamemode`, JetBrains Mono + Papirus icons,
+  both `wlr` and `gtk` portals, and a pinned SHA-256-verified [yazi](https://yazi-rs.github.io/) binary (`~/.local/bin`)
+- Applies dark GTK/portal theme defaults (`prefer-dark`, `Adwaita`, `Papirus-Dark`) via `gsettings`
 - Adds the lizardbyte COPR with GPG fingerprint verification and `includepkgs=Sunshine` and installs
   [Sunshine](https://github.com/LizardByte/Sunshine) for Moonlight streaming, with uinput access for remote input
-- Hardens `firewalld` (`sway_configure_firewall: true`): sets the default/LAN zone to `public`, binds `tailscale0` to a
-  dedicated `tailscale` zone, allows SSH and Sunshine streaming ports only on `tailscale0`, and keeps the Sunshine Web UI
-  (`47990/tcp`) localhost-only
+- Hardens `firewalld` (`sway_configure_firewall: true`): sets the default/LAN zone to `drop` (preserving IPv6 NDP, with a
+  Tailscale/local SSH lockout guard), binds `tailscale0` to a dedicated `tailscale` zone, allows SSH and Sunshine
+  streaming ports only on `tailscale0`, and keeps the Sunshine Web UI (`47990/tcp`) localhost-only
 - Optional (`sway_enable_wayvnc: true`): installs [wayvnc](https://github.com/any1/wayvnc), sets up password (PAM) auth,
   opens `5900/tcp` on the `tailscale` zone, and generates its 4096-bit RSA key as a VNC fallback with clipboard sync.
   Off by default; its `exec` in the sway config is commented out

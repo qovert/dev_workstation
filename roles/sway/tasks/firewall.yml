@@ -1,7 +1,24 @@
 ---
-# Hardens the default/LAN firewalld zone to `public` (closing FedoraWorkstation's
-# wide-open 1025-65535 range) and restricts Sunshine/wayvnc to a dedicated
+# Hardens the default/LAN firewalld zone (default: `drop`, keeping IPv6 NDP
+# working) and restricts SSH, Sunshine, and optional wayvnc to a dedicated
 # `tailscale` zone bound to tailscale0.
+
+- name: Require a local or Tailscale connection before dropping LAN SSH
+  vars:
+    ts_facts: "{{ ansible_facts[sway_tailscale_interface] | default({}) }}"
+    ts_addrs: >-
+      {{ [ts_facts.ipv4.address | default('')]
+         + (ts_facts.ipv6 | default([]) | map(attribute='address') | list) }}
+    ssh_conn: "{{ (ansible_facts['env']['SSH_CONNECTION'] | default('')).split() }}"
+  ansible.builtin.assert:
+    that: >-
+      ansible_connection == 'local' or
+      (ssh_conn | length == 4 and ssh_conn[2] in ts_addrs)
+    fail_msg: >-
+      Refusing to set default firewalld zone to '{{ sway_firewall_default_zone }}'
+      over a non-Tailscale SSH session. Reconnect via {{ sway_tailscale_interface }}
+      or run locally to avoid locking yourself out.
+  when: sway_firewall_default_zone == 'drop'
 
 - name: Ensure firewalld and Python bindings are installed
   ansible.builtin.dnf5:
@@ -16,24 +33,6 @@
     name: firewalld
     enabled: true
     state: started
-  become: true
-
-- name: Check current default firewalld zone
-  ansible.builtin.command:
-    argv:
-      - firewall-cmd
-      - --get-default-zone
-  register: sway_firewall_default_zone
-  changed_when: false
-  become: true
-
-- name: Set default firewalld zone to public
-  ansible.builtin.command:
-    argv:
-      - firewall-cmd
-      - --set-default-zone=public
-  when: sway_firewall_default_zone.stdout | trim != 'public'
-  changed_when: true
   become: true
 
 - name: Ensure dedicated tailscale firewalld zone exists
@@ -92,4 +91,38 @@
     permanent: true
     immediate: true
     state: "{{ 'enabled' if sway_enable_wayvnc | bool else 'disabled' }}"
+  become: true
+
+# drop's DROP target also eats IPv6 neighbour discovery, breaking IPv6 on LAN.
+# Allow link-local NDP control messages (not open ports).
+- name: Keep IPv6 neighbour discovery working in the drop zone
+  ansible.posix.firewalld:
+    zone: "{{ sway_firewall_default_zone }}"
+    rich_rule: rule family="ipv6" icmp-type name="{{ item }}" accept
+    state: enabled
+    permanent: true
+    immediate: true
+  loop:
+    - neighbour-solicitation
+    - neighbour-advertisement
+    - router-advertisement
+  when: sway_firewall_default_zone == 'drop'
+  become: true
+
+- name: Check current default firewalld zone
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --get-default-zone
+  register: sway_firewall_default_zone_current
+  changed_when: false
+  become: true
+
+- name: Set default firewalld zone to {{ sway_firewall_default_zone }}
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - "--set-default-zone={{ sway_firewall_default_zone }}"
+  when: sway_firewall_default_zone_current.stdout | trim != sway_firewall_default_zone
+  changed_when: true
   become: true

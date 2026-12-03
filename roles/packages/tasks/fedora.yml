@@ -97,6 +97,20 @@
     state: absent
   become: true
 
+# Replaced by Seafile; the Fedora 41 repo URL is dead (404).
+- name: Remove ownCloud client package
+  ansible.builtin.dnf5:
+    name:
+      - owncloud-client
+    state: absent
+  become: true
+
+- name: Remove stale ownCloud repository file
+  ansible.builtin.file:
+    path: /etc/yum.repos.d/owncloud-client.repo
+    state: absent
+  become: true
+
 - name: Upgrade core group for AppStream metadata
   ansible.builtin.dnf5:
     name: "@core"
@@ -119,6 +133,7 @@
       - group
       - install
       - -y
+      - --setopt=skip_if_unavailable=True
       - core
   environment:
     LC_ALL: C

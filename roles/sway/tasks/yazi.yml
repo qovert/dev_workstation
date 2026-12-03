@@ -1,0 +1,72 @@
+---
+# Installs pinned yazi + ya binaries to ~/.local/bin (not in official Fedora repos).
+
+- name: Assert supported architecture for yazi
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] in yazi_checksums
+    fail_msg: "No pinned yazi checksum for architecture: {{ ansible_facts['architecture'] }}"
+
+- name: Ensure ~/.local/bin exists for yazi
+  ansible.builtin.file:
+    path: "{{ user_home }}/.local/bin"
+    state: directory
+    mode: '0755'
+  become: false
+
+- name: Check installed yazi version
+  ansible.builtin.command:
+    argv:
+      - "{{ user_home }}/.local/bin/yazi"
+      - --version
+  register: sway_yazi_installed
+  changed_when: false
+  failed_when: false
+  become: false
+
+- name: Install pinned yazi release
+  vars:
+    arch: "{{ ansible_facts['architecture'] }}"
+    base_url: "https://github.com/sxyazi/yazi/releases/download/v{{ yazi_version }}"
+    archive: "yazi-{{ arch }}-unknown-linux-gnu.zip"
+    extract_dir: "yazi-{{ arch }}-unknown-linux-gnu"
+  when:
+    - sway_yazi_installed.rc != 0 or yazi_version not in sway_yazi_installed.stdout
+  become: false
+  block:
+    - name: Create temporary directory for yazi download
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: yazi-
+      register: sway_yazi_tmpdir
+
+    - name: Download pinned yazi release archive
+      ansible.builtin.get_url:
+        url: "{{ base_url }}/{{ archive }}"
+        dest: "{{ sway_yazi_tmpdir.path }}/yazi.zip"
+        checksum: "{{ yazi_checksums[arch] }}"
+        mode: '0600'
+      retries: 3
+      delay: 5
+
+    - name: Extract yazi release archive
+      ansible.builtin.unarchive:
+        src: "{{ sway_yazi_tmpdir.path }}/yazi.zip"
+        dest: "{{ sway_yazi_tmpdir.path }}"
+        remote_src: true
+
+    - name: Install yazi and ya binaries into ~/.local/bin
+      ansible.builtin.copy:
+        src: "{{ sway_yazi_tmpdir.path }}/{{ extract_dir }}/{{ item }}"
+        dest: "{{ user_home }}/.local/bin/{{ item }}"
+        remote_src: true
+        mode: '0755'
+      loop:
+        - yazi
+        - ya
+  always:
+    - name: Remove temporary yazi download directory
+      ansible.builtin.file:
+        path: "{{ sway_yazi_tmpdir.path }}"
+        state: absent
+      when: sway_yazi_tmpdir.path is defined

@@ -92,6 +92,50 @@
   changed_when: true
   become: false
 
+# Dark theme + Papirus icons for GTK4, portal-based Qt apps, and GTK3 apps.
+# gtk-theme stays Adwaita because Fedora 44 dropped Adwaita-dark.
+- name: Check GTK interface GSettings values
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - get
+      - org.gnome.desktop.interface
+      - "{{ item.key }}"
+  loop:
+    - {key: color-scheme, value: prefer-dark}
+    - {key: gtk-theme, value: Adwaita}
+    - {key: icon-theme, value: Papirus-Dark}
+  register: sway_gtk_settings
+  changed_when: false
+  become: false
+  when:
+    - sway_gsettings_schemas is not skipped
+    - sway_gsettings_schemas.rc == 0
+    - "'org.gnome.desktop.interface' in sway_gsettings_schemas.stdout_lines"
+
+- name: Apply dark GTK theme and Papirus icons
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - set
+      - org.gnome.desktop.interface
+      - "{{ item.item.key }}"
+      - "{{ item.item.value }}"
+  loop: "{{ sway_gtk_settings.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when:
+    - item is not skipped
+    - (item.stdout | default('') | trim) != ("'" ~ item.item.value ~ "'")
+  changed_when: true
+  become: false
+
+# --- Terminal file manager (yazi) -------------------------------------------
+
+- name: Install pinned yazi file manager
+  ansible.builtin.include_tasks: yazi.yml
+  when: yazi_version | default('') | length > 0
+
 # --- Sunshine (Moonlight host) -----------------------------------------------
 
 - name: Import LizardByte COPR GPG key
