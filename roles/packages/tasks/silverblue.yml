@@ -16,7 +16,9 @@
 
 - name: Layer host packages (rpm-ostree)
   community.general.rpm_ostree_pkg:
-    name: "{{ silverblue_host_packages }}"
+    name: >-
+      {{ silverblue_host_packages
+         + (silverblue_gnome_host_packages if configure_gnome | default(false) | bool else []) }}
     state: present
   become: true
   notify: Host layer changed

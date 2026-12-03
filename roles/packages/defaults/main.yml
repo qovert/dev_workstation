@@ -1,5 +1,8 @@
 ---
 # Fallback defaults — override these in default.config.yml
+configure_gnome: false
 fedora_packages: []
+fedora_gnome_packages: []
 silverblue_host_packages: []
+silverblue_gnome_host_packages: []
 silverblue_toolbox_packages: []

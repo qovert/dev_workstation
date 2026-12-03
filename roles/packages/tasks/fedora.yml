@@ -129,7 +129,7 @@
 
 - name: Install Fedora packages
   ansible.builtin.package:
-    name: "{{ fedora_packages }}"
+    name: "{{ fedora_packages + (fedora_gnome_packages if configure_gnome | default(false) | bool else []) }}"
     state: present
   become: true
   retries: 3

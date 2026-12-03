@@ -1,0 +1,95 @@
+---
+# Hardens the default/LAN firewalld zone to `public` (closing FedoraWorkstation's
+# wide-open 1025-65535 range) and restricts Sunshine/wayvnc to a dedicated
+# `tailscale` zone bound to tailscale0.
+
+- name: Ensure firewalld and Python bindings are installed
+  ansible.builtin.dnf5:
+    name:
+      - firewalld
+      - python3-firewall
+    state: present
+  become: true
+
+- name: Ensure firewalld is enabled and running
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: true
+    state: started
+  become: true
+
+- name: Check current default firewalld zone
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --get-default-zone
+  register: sway_firewall_default_zone
+  changed_when: false
+  become: true
+
+- name: Set default firewalld zone to public
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --set-default-zone=public
+  when: sway_firewall_default_zone.stdout | trim != 'public'
+  changed_when: true
+  become: true
+
+- name: Ensure dedicated tailscale firewalld zone exists
+  ansible.posix.firewalld:
+    zone: tailscale
+    state: present
+    permanent: true
+  notify: Reload firewalld
+  become: true
+
+- name: Flush handlers to activate newly created tailscale zone
+  ansible.builtin.meta: flush_handlers
+
+- name: Bind Tailscale interface to the tailscale zone
+  ansible.posix.firewalld:
+    zone: tailscale
+    interface: "{{ sway_tailscale_interface }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  become: true
+
+- name: Allow configured services on the tailscale zone
+  ansible.posix.firewalld:
+    zone: tailscale
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ sway_tailscale_services }}"
+  become: true
+
+- name: Manage Sunshine streaming ports on the tailscale zone
+  ansible.posix.firewalld:
+    zone: tailscale
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: "{{ 'enabled' if sway_enable_sunshine | bool else 'disabled' }}"
+  loop: "{{ sway_sunshine_ports }}"
+  become: true
+
+- name: Keep Sunshine Web UI (47990/tcp) closed on the tailscale zone
+  ansible.posix.firewalld:
+    zone: tailscale
+    port: 47990/tcp
+    permanent: true
+    immediate: true
+    state: disabled
+  become: true
+
+- name: Manage wayvnc port on the tailscale zone
+  ansible.posix.firewalld:
+    zone: tailscale
+    port: 5900/tcp
+    permanent: true
+    immediate: true
+    state: "{{ 'enabled' if sway_enable_wayvnc | bool else 'disabled' }}"
+  become: true

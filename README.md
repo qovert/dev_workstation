@@ -89,11 +89,16 @@ All other values in `default.config.yml` are reasonable defaults — override on
   The tasks don't need sudo
 
 ### Fedora sway session (`configure_sway: true`)
-- Installs sway, waybar, fuzzel, swaylock/swayidle, mako, cliphist and portals as an extra GDM session; GNOME stays as it is
-- Adds the lizardbyte COPR and installs [Sunshine](https://github.com/LizardByte/Sunshine) for Moonlight streaming, with uinput access for remote input
+- Works on Fedora Sway Spin or alongside GNOME on Fedora Workstation; installs sway, `sway-systemd`, waybar, fuzzel,
+  swaylock/swayidle, mako, cliphist, and both `wlr` and `gtk` portals
+- Adds the lizardbyte COPR with GPG fingerprint verification and `includepkgs=Sunshine` and installs
+  [Sunshine](https://github.com/LizardByte/Sunshine) for Moonlight streaming, with uinput access for remote input
+- Hardens `firewalld` (`sway_configure_firewall: true`): sets the default/LAN zone to `public`, binds `tailscale0` to a
+  dedicated `tailscale` zone, allows SSH and Sunshine streaming ports only on `tailscale0`, and keeps the Sunshine Web UI
+  (`47990/tcp`) localhost-only
 - Optional (`sway_enable_wayvnc: true`): installs [wayvnc](https://github.com/any1/wayvnc), sets up password (PAM) auth,
-  and generates its 4096-bit RSA key as a VNC fallback with clipboard sync. Off by default; its `exec` in the sway
-  config is commented out
+  opens `5900/tcp` on the `tailscale` zone, and generates its 4096-bit RSA key as a VNC fallback with clipboard sync.
+  Off by default; its `exec` in the sway config is commented out
 - The sway, waybar and Sunshine configs, the `remote-on`/`remote-off` scripts, and the systemd user units live in the
   chezmoi dotfiles. They run `~/.config/autostart` under sway, start toolbox containers at login (Ptyxis can't open a
   tab in a stopped container), and run Sunshine's packaged unit in the sway session only, restarting it if it dies
@@ -122,10 +127,11 @@ Set these in `config.yml` to enable/disable sections:
 ```yaml
 configure_dotfiles: true   # chezmoi setup
 configure_linux: true      # Fedora / Silverblue tasks
+configure_gnome: false     # GNOME-specific packages (gnome-tweaks, ptyxis)
 configure_macos: true      # macOS tasks
 configure_mas: false       # App Store (requires prior sign-in)
 configure_dock: true       # macOS Dock management
-configure_sway: false      # sway session + Sunshine (Fedora)
+configure_sway: false      # sway session + Sunshine + firewalld (Fedora)
 ```
 
 ## Project structure

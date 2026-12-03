@@ -3,3 +3,11 @@
   ansible.builtin.shell: udevadm control --reload && udevadm trigger --subsystem-match=misc
   changed_when: true
   become: true
+
+- name: Reload firewalld
+  ansible.builtin.command:
+    argv:
+      - firewall-cmd
+      - --reload
+  changed_when: true
+  become: true

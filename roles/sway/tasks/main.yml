@@ -94,12 +94,30 @@
 
 # --- Sunshine (Moonlight host) -----------------------------------------------
 
+- name: Import LizardByte COPR GPG key
+  ansible.builtin.rpm_key:
+    state: present
+    key: https://download.copr.fedorainfracloud.org/results/lizardbyte/stable/pubkey.gpg
+    fingerprint: 1827C306E9944D99DF4CACF143B84301E4F68234
+  become: true
+  when: sway_enable_sunshine | bool
+
 - name: Add Sunshine COPR repository
   vars:
-    copr: https://copr.fedorainfracloud.org/coprs/lizardbyte/stable/repo
-    ver: "{{ ansible_facts['distribution_major_version'] }}"
-  ansible.builtin.get_url:
-    url: "{{ copr }}/fedora-{{ ver }}/lizardbyte-stable-fedora-{{ ver }}.repo"
+    copr_base: https://download.copr.fedorainfracloud.org/results/lizardbyte/stable
+  ansible.builtin.copy:
+    content: |
+      [copr:copr.fedorainfracloud.org:lizardbyte:stable]
+      name=Copr repo for stable owned by lizardbyte
+      baseurl={{ copr_base }}/fedora-$releasever-$basearch/
+      type=rpm-md
+      skip_if_unavailable=True
+      gpgcheck=1
+      gpgkey={{ copr_base }}/pubkey.gpg
+      repo_gpgcheck=0
+      enabled=1
+      enabled_metadata=1
+      includepkgs=Sunshine
     dest: /etc/yum.repos.d/_copr_lizardbyte-stable.repo
     owner: root
     group: root
@@ -205,3 +223,9 @@
     state: absent
   become: false
   when: sway_enable_wayvnc | bool
+
+# --- Firewall (public default zone + Tailscale-only remote access) -----------
+
+- name: Configure firewalld for Sway remote access
+  ansible.builtin.include_tasks: firewall.yml
+  when: sway_configure_firewall | bool

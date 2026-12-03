@@ -11,6 +11,7 @@ github_username: "{{ lookup('env', 'GITHUB_USERNAME') }}"
 configure_dotfiles: true
 configure_macos: true
 configure_linux: true
+configure_gnome: false  # GNOME-specific packages (opt-in; keeps Sway Spin clean)
 configure_mas: false  # requires prior App Store sign-in
 configure_dock: true
 configure_sway: false  # sway session alongside GNOME (Fedora only)
@@ -118,25 +119,29 @@ fedora_packages:
   - fuse-libs
   - gh
   - git
-  - gnome-tweaks
   - jq
   - ncdu
   - powershell
-  - ptyxis
   - tree
   - vim
   - wget
   - yq
   - zsh
 
+# Fedora — GNOME-specific DNF packages (configure_gnome must be true)
+fedora_gnome_packages:
+  - gnome-tweaks
+  - ptyxis
+
 # =============================================================================
 # Fedora — sway session (configure_sway must be true)
-# Installed next to GNOME; pick "Sway" from the GDM gear menu to use it.
+# Works on Fedora Sway Spin or alongside GNOME on Fedora Workstation.
 # Configs for sway, waybar, sunshine and wayvnc come from chezmoi.
 # =============================================================================
 sway_packages:
   - blueman
   - cliphist
+  - dconf
   - fuzzel
   - gamescope  # wraps XWayland games at native res on the 1.5x output
   - ghostty  # sway $term; Ptyxis stays for GNOME
@@ -150,15 +155,29 @@ sway_packages:
   - slurp
   - sway
   - sway-config-fedora
+  - sway-systemd
   - swaybg
   - swayidle
   - swaylock
   - waybar
   - wl-clipboard
+  - xdg-desktop-portal
+  - xdg-desktop-portal-gtk
   - xdg-desktop-portal-wlr
 
 sway_enable_sunshine: true  # Moonlight streaming host (lizardbyte COPR)
 sway_enable_wayvnc: false   # VNC fallback with clipboard sync; also uncomment its exec in the sway config
+sway_configure_firewall: true  # set default zone to public; allow Sunshine only on tailscale0
+sway_tailscale_interface: tailscale0
+sway_tailscale_services:
+  - ssh
+# Sunshine Web UI (47990/tcp) is intentionally omitted to stay localhost-only.
+sway_sunshine_ports:
+  - 47984/tcp  # HTTPS pairing and control
+  - 47989/tcp  # HTTP
+  - 48010/tcp  # RTSP
+  - 47998-48000/udp  # video, control, audio
+  - 48002/udp  # mic
 
 # =============================================================================
 # Silverblue — host layer (rpm-ostree)
@@ -168,8 +187,11 @@ silverblue_host_packages:
   - zsh           # login shell must be on host
   - vim           # used heavily; available before any toolbox exists
   - fuse-libs     # required for Flatpak portal / AppImage via Gearlever
-  - gnome-tweaks  # no Flatpak available
   - microsoft-edge-stable
+
+# Silverblue — GNOME-specific host layer (configure_gnome must be true)
+silverblue_gnome_host_packages:
+  - gnome-tweaks  # no Flatpak available
 
 # =============================================================================
 # Silverblue — toolbox packages (installed inside the default Fedora toolbox)
