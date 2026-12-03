@@ -1,6 +1,9 @@
 ---
 - name: Find zsh binary
-  ansible.builtin.command: which zsh
+  ansible.builtin.command:
+    argv:
+      - which
+      - zsh
   register: zsh_binary
   changed_when: false
   failed_when: false
@@ -8,7 +11,7 @@
 
 - name: Set default shell to zsh
   ansible.builtin.user:
-    name: "{{ system_user | default(lookup('env', 'USER')) }}"
+    name: "{{ system_user | default(target_user) }}"
     shell: "{{ zsh_binary.stdout }}"
   become: true
   when: zsh_binary.rc == 0

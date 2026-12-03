@@ -11,12 +11,18 @@
   community.general.flatpak_remote:
     name: flathub
     state: present
-    flatpakrepo_url: https://flathub.org/repo/flathub.flatpakrepo
+    flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
     method: user
   become: false
 
-- name: List installed Flatpak applications
-  ansible.builtin.command: flatpak list --app --columns=application
+- name: List installed Flatpak applications (user)
+  ansible.builtin.command:
+    argv:
+      - flatpak
+      - list
+      - --user
+      - --app
+      - --columns=application
   register: flatpak_installed
   changed_when: false
   become: false
@@ -33,4 +39,8 @@
   loop: "{{ fedora_flatpak_apps + (silverblue_extra_flatpak_apps if is_silverblue | default(false) | bool else []) }}"
   when: item not in flatpak_installed.stdout_lines
   changed_when: true
+  retries: 3
+  delay: 5
+  register: flatpak_install_result
+  until: flatpak_install_result is succeeded
   become: false

@@ -8,6 +8,10 @@ need() { command -v "$1" &>/dev/null; }
 info() { printf '\033[0;34m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[0;31merror: %s\033[0m\n' "$*" >&2; exit 1; }
 
+if [[ "${EUID}" -eq 0 ]]; then
+  die "Do not run bootstrap.sh as root or with sudo."
+fi
+
 # ── platform detection ─────────────────────────────────────────────────────────
 if [[ "$(uname)" == "Darwin" ]]; then
   PLATFORM=macos
@@ -43,13 +47,11 @@ case "$PLATFORM" in
   silverblue)
     export PATH="$HOME/.local/bin:$PATH"
     if ! need ansible-playbook; then
-      info "Installing ansible via pipx..."
       if ! need pipx; then
-        # Python 3.12+ marks the system environment as externally managed;
-        # --break-system-packages is safe here because we're installing to ~/.local
-        python3 -m pip install --user pipx 2>/dev/null \
-          || python3 -m pip install --user pipx --break-system-packages
+        die "pipx is not installed. Layer it onto the host first, reboot, then re-run:
+  sudo rpm-ostree install pipx && systemctl reboot"
       fi
+      info "Installing ansible-core via pipx..."
       pipx install ansible-core
     fi
     ;;
@@ -69,7 +71,7 @@ cd "$SCRIPT_DIR"
 info "Installing Ansible Galaxy collections..."
 ansible-galaxy collection install -r requirements.yml
 
-# Roles are macOS-only in this repo (Homebrew, MAS, etc.)
+# Roles are macOS-only in this repo (Xcode Command Line Tools)
 if [[ "$PLATFORM" == "macos" ]]; then
   info "Installing Ansible Galaxy roles..."
   ansible-galaxy role install -r requirements.yml
@@ -77,6 +79,4 @@ fi
 
 # ── run playbook ───────────────────────────────────────────────────────────────
 info "Running playbook..."
-BECOME_ARGS=()
-[[ "$PLATFORM" != "macos" ]] && BECOME_ARGS=(--ask-become-pass)
-ansible-playbook main.yml -i "localhost," -c local "${BECOME_ARGS[@]}" "$@"
+ansible-playbook main.yml -i "localhost," -c local --ask-become-pass "$@"

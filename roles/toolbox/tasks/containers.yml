@@ -3,7 +3,11 @@
 # host's ghostty package) is missing inside them. A copy in ~/.terminfo
 # covers every container at once.
 - name: Check for ghostty terminfo on the host
-  ansible.builtin.command: infocmp -x xterm-ghostty
+  ansible.builtin.command:
+    argv:
+      - infocmp
+      - -x
+      - xterm-ghostty
   register: toolbox_ghostty_terminfo
   changed_when: false
   failed_when: false
@@ -12,7 +16,7 @@
 - name: Compile ghostty terminfo into ~/.terminfo
   ansible.builtin.shell: >-
     set -o pipefail &&
-    infocmp -x xterm-ghostty | tic -x -o {{ user_home }}/.terminfo -
+    infocmp -x xterm-ghostty | tic -x -o {{ (user_home ~ '/.terminfo') | quote }} -
   args:
     creates: "{{ user_home }}/.terminfo/x/xterm-ghostty"
     executable: /bin/bash
@@ -20,12 +24,18 @@
   become: false
 
 - name: List existing toolbox containers
-  ansible.builtin.command: >-
-    podman ps -a --filter label=com.github.containers.toolbox=true --format {% raw %}'{{.Names}}'{% endraw %}
+  ansible.builtin.command:
+    argv:
+      - podman
+      - ps
+      - -a
+      - --filter
+      - label=com.github.containers.toolbox=true
+      - --format
+      - "{% raw %}{{.Names}}{% endraw %}"
   register: toolbox_existing
   changed_when: false
   become: false
-  tags: molecule-notest
 
 - name: Create and provision each toolbox
   ansible.builtin.include_tasks: container.yml

@@ -29,6 +29,5 @@ rules:
 ignore: |
   .github/
   .ansible/
-  molecule/
   .venv/
   venv/

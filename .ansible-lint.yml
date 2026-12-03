@@ -8,7 +8,6 @@ skip_list:
 exclude_paths:
   - .github/
   - .ansible/
-  - molecule/
   - .venv/
   - venv/
 

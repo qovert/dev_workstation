@@ -14,45 +14,90 @@
 
 # --- Session behaviour ------------------------------------------------------
 
+- name: List installed GSettings schemas
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - list-schemas
+  register: sway_gsettings_schemas
+  changed_when: false
+  failed_when: false
+  become: false
+  when: ansible_facts['env']['DBUS_SESSION_BUS_ADDRESS'] is defined
+
 # layout-main opens its own terminals at login; restored Ptyxis windows would
 # land in the middle of that layout.
 - name: Check Ptyxis session restore
-  ansible.builtin.command: gsettings get org.gnome.Ptyxis restore-session
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - get
+      - org.gnome.Ptyxis
+      - restore-session
   register: sway_ptyxis_restore
   changed_when: false
   become: false
-  tags: molecule-notest
+  when:
+    - sway_gsettings_schemas is not skipped
+    - sway_gsettings_schemas.rc == 0
+    - "'org.gnome.Ptyxis' in sway_gsettings_schemas.stdout_lines"
 
 - name: Disable Ptyxis session restore
-  ansible.builtin.command: gsettings set org.gnome.Ptyxis restore-session false
-  when: sway_ptyxis_restore.stdout | trim != 'false'
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - set
+      - org.gnome.Ptyxis
+      - restore-session
+      - "false"
+  when:
+    - sway_ptyxis_restore is not skipped
+    - sway_ptyxis_restore.stdout | trim != 'false'
   changed_when: true
   become: false
-  tags: molecule-notest
 
 # waybar has its own bluetooth tile. Only blueman's tray icon (the
 # StatusNotifierItem plugin; StatusIcon itself can't be unloaded) is turned off;
 # the applet keeps running as the pairing agent.
 - name: Check blueman plugin list
-  ansible.builtin.command: gsettings get org.blueman.general plugin-list
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - get
+      - org.blueman.general
+      - plugin-list
   register: sway_blueman_plugins
   changed_when: false
   become: false
-  tags: molecule-notest
+  when:
+    - sway_gsettings_schemas is not skipped
+    - sway_gsettings_schemas.rc == 0
+    - "'org.blueman.general' in sway_gsettings_schemas.stdout_lines"
 
 - name: Hide the blueman tray icon
-  ansible.builtin.command: gsettings set org.blueman.general plugin-list "['!StatusNotifierItem']"
-  when: "'!StatusNotifierItem' not in sway_blueman_plugins.stdout"
+  vars:
+    raw_plugins: "{{ sway_blueman_plugins.stdout | default('@as []') | trim }}"
+    parsed_plugins: "{{ [] if raw_plugins in ['', '@as []'] else (raw_plugins | from_yaml) }}"
+    current_plugins: "{{ parsed_plugins if (parsed_plugins is sequence and parsed_plugins is not string) else [] }}"
+  ansible.builtin.command:
+    argv:
+      - gsettings
+      - set
+      - org.blueman.general
+      - plugin-list
+      - "{{ (current_plugins | union(['!StatusNotifierItem'])) | to_json }}"
+  when:
+    - sway_blueman_plugins is not skipped
+    - "'!StatusNotifierItem' not in sway_blueman_plugins.stdout"
   changed_when: true
   become: false
-  tags: molecule-notest
 
 # --- Sunshine (Moonlight host) -----------------------------------------------
 
 - name: Add Sunshine COPR repository
   vars:
     copr: https://copr.fedorainfracloud.org/coprs/lizardbyte/stable/repo
-    ver: "{{ ansible_distribution_major_version }}"
+    ver: "{{ ansible_facts['distribution_major_version'] }}"
   ansible.builtin.get_url:
     url: "{{ copr }}/fedora-{{ ver }}/lizardbyte-stable-fedora-{{ ver }}.repo"
     dest: /etc/yum.repos.d/_copr_lizardbyte-stable.repo
@@ -61,7 +106,6 @@
     mode: '0644'
   become: true
   when: sway_enable_sunshine | bool
-  tags: molecule-notest
 
 - name: Install Sunshine
   ansible.builtin.dnf5:
@@ -69,7 +113,6 @@
     state: present
   become: true
   when: sway_enable_sunshine | bool
-  tags: molecule-notest
 
 # Sunshine injects keyboard/mouse input through /dev/uinput.
 - name: Load uinput module at boot
@@ -88,7 +131,6 @@
     state: present
   become: true
   when: sway_enable_sunshine | bool
-  tags: molecule-notest
 
 - name: Grant the logged-in user access to uinput
   ansible.builtin.copy:
@@ -103,6 +145,13 @@
   notify: Reload udev rules
 
 # --- wayvnc (clipboard-capable fallback) -------------------------------------
+
+- name: Install wayvnc
+  ansible.builtin.dnf5:
+    name: wayvnc
+    state: present
+  become: true
+  when: sway_enable_wayvnc | bool
 
 - name: Add PAM service for wayvnc password auth
   ansible.builtin.copy:
@@ -133,10 +182,26 @@
       - pem
       - -t
       - rsa
+      - -b
+      - "4096"
       - -N
       - ""
       - -f
       - "{{ user_home }}/.config/wayvnc/rsa_key.pem"
     creates: "{{ user_home }}/.config/wayvnc/rsa_key.pem"
+  become: false
+  when: sway_enable_wayvnc | bool
+
+- name: Enforce permissions on wayvnc RSA key
+  ansible.builtin.file:
+    path: "{{ user_home }}/.config/wayvnc/rsa_key.pem"
+    mode: '0600'
+  become: false
+  when: sway_enable_wayvnc | bool
+
+- name: Remove unused wayvnc RSA public key
+  ansible.builtin.file:
+    path: "{{ user_home }}/.config/wayvnc/rsa_key.pem.pub"
+    state: absent
   become: false
   when: sway_enable_wayvnc | bool

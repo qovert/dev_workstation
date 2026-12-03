@@ -3,18 +3,23 @@
   ansible.builtin.rpm_key:
     state: present
     key: https://packages.microsoft.com/keys/microsoft.asc
+    fingerprint: BC528686B50D79E339D3721CEB3E94ADBE1229CF
   become: true
-  tags: molecule-notest
 
 - name: Add Microsoft packages repository
-  ansible.builtin.get_url:
-    url: https://packages.microsoft.com/config/rhel/8/prod.repo
+  ansible.builtin.copy:
+    content: |
+      [packages-microsoft-com-prod]
+      name=packages-microsoft-com-prod
+      baseurl=https://packages.microsoft.com/rhel/9/prod/
+      enabled=1
+      gpgcheck=1
+      gpgkey=https://packages.microsoft.com/keys/microsoft.asc
     dest: /etc/yum.repos.d/microsoft.repo
     owner: root
     group: root
     mode: '0644'
   become: true
-  tags: molecule-notest
 
 - name: Add Visual Studio Code repository
   ansible.builtin.copy:
@@ -31,12 +36,19 @@
     mode: '0644'
   become: true
 
+- name: Import 1Password GPG key
+  ansible.builtin.rpm_key:
+    state: present
+    key: https://downloads.1password.com/linux/keys/1password.asc
+    fingerprint: 3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+  become: true
+
 - name: Add 1Password repository
   ansible.builtin.copy:
     content: |
       [1password]
       name=1Password Stable Channel
-      baseurl=https://downloads.1password.com/linux/rpm/stable/\$basearch
+      baseurl=https://downloads.1password.com/linux/rpm/stable/$basearch
       gpgcheck=1
       enabled=1
       gpgkey=https://downloads.1password.com/linux/keys/1password.asc
@@ -46,22 +58,34 @@
     mode: '0644'
   become: true
 
+- name: Import RPM Fusion free GPG key
+  vars:
+    key_url: https://download1.rpmfusion.org/free/fedora/RPM-GPG-KEY-rpmfusion-free-fedora-2020
+  ansible.builtin.rpm_key:
+    state: present
+    key: "{{ key_url }}"
+    fingerprint: E9A491A3DE247814E7E067EAE06F8ECDD651FF2E
+  become: true
+
+- name: Import RPM Fusion nonfree GPG key
+  vars:
+    key_url: https://download1.rpmfusion.org/nonfree/fedora/RPM-GPG-KEY-rpmfusion-nonfree-fedora-2020
+  ansible.builtin.rpm_key:
+    state: present
+    key: "{{ key_url }}"
+    fingerprint: 79BDB88F9BBF73910FD4095B6A2AF96194843C65
+  become: true
+
 - name: Install RPM Fusion free and nonfree repositories
   vars:
     rpmfusion: https://mirrors.rpmfusion.org
-    ver: "{{ ansible_distribution_major_version }}"
+    ver: "{{ ansible_facts['distribution_major_version'] }}"
   ansible.builtin.dnf5:
     name:
       - "{{ rpmfusion }}/free/fedora/rpmfusion-free-release-{{ ver }}.noarch.rpm"
       - "{{ rpmfusion }}/nonfree/fedora/rpmfusion-nonfree-release-{{ ver }}.noarch.rpm"
     state: present
-    disable_gpg_check: true
   become: true
-  tags: molecule-notest
-
-- name: Gather package facts
-  ansible.builtin.package_facts:
-    manager: rpm
 
 # Terra was dropped: it was bootstrapped with --nogpgcheck and its metadata
 # started failing dnf4's signature check. Remove it where it's still present.
@@ -72,29 +96,36 @@
       - terra-gpg-keys
     state: absent
   become: true
-  tags: molecule-notest
 
 - name: Upgrade core group for AppStream metadata
   ansible.builtin.dnf5:
     name: "@core"
     state: present
   become: true
-  tags: molecule-notest
 
 - name: Check dnf4 availability
-  ansible.builtin.command: which dnf4
+  ansible.builtin.command:
+    argv:
+      - which
+      - dnf4
   register: dnf4_path
   changed_when: false
   failed_when: false
-  tags: molecule-notest
 
 - name: Install core group via dnf4 for AppStream metadata
-  ansible.builtin.command: dnf4 group install -y core
+  ansible.builtin.command:
+    argv:
+      - dnf4
+      - group
+      - install
+      - -y
+      - core
+  environment:
+    LC_ALL: C
   become: true
   register: dnf4_core
   changed_when: "'Nothing to do' not in dnf4_core.stdout"
   when: dnf4_path.rc == 0
-  tags: molecule-notest
 
 - name: Install Fedora packages
   ansible.builtin.package:

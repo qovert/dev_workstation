@@ -1,6 +1,14 @@
 ---
-- name: Set chezmoi binary path
+- name: Assert supported Linux architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] in ['x86_64', 'aarch64']
+    fail_msg: "Unsupported Linux architecture: {{ ansible_facts['architecture'] }}"
+  when: ansible_facts['system'] != 'Darwin'
+
+- name: Set chezmoi and architecture facts
   ansible.builtin.set_fact:
+    dotfiles_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"
     dotfiles_chezmoi_bin_path: >-
       {{ '/opt/homebrew/bin/chezmoi'
          if (ansible_facts['system'] == 'Darwin' and ansible_facts['machine'] == 'arm64')
@@ -24,24 +32,63 @@
   become: false
   when: ansible_facts['system'] == 'Darwin'
 
-- name: Install chezmoi via script (Linux)
-  ansible.builtin.shell:
-    cmd: sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "{{ user_home }}/.local/bin"
-    creates: "{{ user_home }}/.local/bin/chezmoi"
+- name: Check installed chezmoi version (Linux)
+  ansible.builtin.command:
+    argv:
+      - "{{ dotfiles_chezmoi_bin_path }}"
+      - --version
+  register: dotfiles_chezmoi_installed
+  changed_when: false
+  failed_when: false
   become: false
   when: ansible_facts['system'] != 'Darwin'
-  retries: 3
-  delay: 5
 
-- name: Ensure chezmoi binary is executable
-  ansible.builtin.file:
-    path: "{{ dotfiles_chezmoi_bin_path }}"
-    mode: '0755'
-  when: ansible_facts['system'] != 'Darwin'
+- name: Install pinned chezmoi release (Linux)
+  when:
+    - ansible_facts['system'] != 'Darwin'
+    - >-
+      dotfiles_chezmoi_installed.rc != 0
+      or ('v' ~ chezmoi_version) not in dotfiles_chezmoi_installed.stdout
   become: false
+  block:
+    - name: Create temporary directory for chezmoi download
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: chezmoi-
+      register: dotfiles_chezmoi_tmpdir
+
+    - name: Download pinned chezmoi release archive
+      vars:
+        base_url: "https://github.com/twpayne/chezmoi/releases/download/v{{ chezmoi_version }}"
+        archive: "chezmoi_{{ chezmoi_version }}_linux_{{ dotfiles_arch }}.tar.gz"
+      ansible.builtin.get_url:
+        url: "{{ base_url }}/{{ archive }}"
+        dest: "{{ dotfiles_chezmoi_tmpdir.path }}/chezmoi.tar.gz"
+        checksum: "{{ chezmoi_checksums[dotfiles_arch] }}"
+        mode: '0600'
+      retries: 3
+      delay: 5
+
+    - name: Extract chezmoi binary to ~/.local/bin
+      ansible.builtin.unarchive:
+        src: "{{ dotfiles_chezmoi_tmpdir.path }}/chezmoi.tar.gz"
+        dest: "{{ user_home }}/.local/bin"
+        remote_src: true
+        include:
+          - chezmoi
+        mode: '0755'
+  always:
+    - name: Remove temporary chezmoi download directory
+      ansible.builtin.file:
+        path: "{{ dotfiles_chezmoi_tmpdir.path }}"
+        state: absent
+      when: dotfiles_chezmoi_tmpdir.path is defined
 
 - name: Verify chezmoi is available
-  ansible.builtin.command: "{{ dotfiles_chezmoi_bin_path }} --version"
+  ansible.builtin.command:
+    argv:
+      - "{{ dotfiles_chezmoi_bin_path }}"
+      - --version
   register: dotfiles_chezmoi_version_check
   changed_when: false
   failed_when: dotfiles_chezmoi_version_check.rc != 0
@@ -51,28 +98,44 @@
   ansible.builtin.stat:
     path: "{{ dotfiles_chezmoi_data_path }}/.git"
   register: dotfiles_chezmoi_initialized
+  become: false
 
 - name: Initialize chezmoi with dotfiles repository
-  ansible.builtin.command: "{{ dotfiles_chezmoi_bin_path }} init {{ github_username }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ dotfiles_chezmoi_bin_path }}"
+      - init
+      - "{{ github_username }}"
   when: not dotfiles_chezmoi_initialized.stat.exists
   changed_when: true
   become: false
 
-- name: Apply chezmoi configuration
-  ansible.builtin.command: "{{ dotfiles_chezmoi_bin_path }} apply"
-  register: dotfiles_chezmoi_apply
-  changed_when: dotfiles_chezmoi_apply.stdout | length > 0
-  failed_when: dotfiles_chezmoi_apply.rc != 0
+- name: Check for pending chezmoi changes
+  ansible.builtin.command:
+    argv:
+      - "{{ dotfiles_chezmoi_bin_path }}"
+      - status
+  register: dotfiles_chezmoi_status
+  changed_when: false
   become: false
 
-- name: Install oh-my-posh binary to ~/.local/bin (Linux)
+- name: Apply chezmoi configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ dotfiles_chezmoi_bin_path }}"
+      - apply
+  when: dotfiles_chezmoi_status.stdout | length > 0
+  changed_when: true
+  become: false
+
+- name: Install pinned oh-my-posh binary to ~/.local/bin (Linux)
+  vars:
+    base_url: "https://github.com/JanDeDobbeleer/oh-my-posh/releases/download/v{{ omp_version }}"
   ansible.builtin.get_url:
-    url: >-
-      https://github.com/JanDeDobbeleer/oh-my-posh/releases/latest/download/posh-linux-{{
-        'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}
+    url: "{{ base_url }}/posh-linux-{{ dotfiles_arch }}"
     dest: "{{ user_home }}/.local/bin/oh-my-posh"
+    checksum: "{{ omp_checksums[dotfiles_arch] }}"
     mode: '0755'
-    force: false
   become: false
   when: ansible_facts['system'] != 'Darwin'
   retries: 3
@@ -89,6 +152,7 @@
   ansible.builtin.get_url:
     url: "{{ item.url }}"
     dest: "{{ user_home }}/.config/omp_themes/{{ item.dest }}"
+    checksum: "{{ item.checksum | default(omit) }}"
     mode: '0644'
     force: false
   loop: "{{ omp_themes }}"

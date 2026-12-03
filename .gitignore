@@ -5,6 +5,10 @@
 __pycache__/
 *.py[cod]
 
+# Ignore virtual environments
+.venv/
+venv/
+
 # Ignore temporary files
 *.tmp
 *.bak
@@ -30,11 +34,12 @@ vault_password_file.txt
 # Local config overrides — never commit personal values
 config.yml
 
-# ignore inventory file
+# Ignore inventory file
 inventory/hosts
 
-# vscode detritus 
-*.vscode
+# Ignore local editor and agent settings
+.vscode/
+.claude/
 
 # Claude Code project notes (local only)
 CLAUDE.md

@@ -13,9 +13,10 @@ An Ansible playbook for automated workstation setup.
 | Fedora 41+ | Primary |
 | Fedora Silverblue 41+ | Primary |
 | macOS (Apple Silicon / Intel) | Secondary |
-| Debian / Ubuntu | Untested |
 
 ## Quick start
+
+Do not invoke `bootstrap.sh` or `ansible-playbook` with `sudo`; run as your regular user and let `--ask-become-pass` escalate only the tasks that require root.
 
 ### Fedora
 
@@ -73,12 +74,12 @@ All other values in `default.config.yml` are reasonable defaults — override on
 ## What it does
 
 ### All platforms
-- Installs and initialises [chezmoi](https://www.chezmoi.io/) from `github.com/<github_username>/dotfiles`
-- Installs oh-my-posh (Linux: release binary to `~/.local/bin`) and downloads its themes
+- Installs a pinned, SHA-256-verified release of [chezmoi](https://www.chezmoi.io/) (Linux) or via Homebrew (macOS) and initialises it from `github.com/<github_username>/dotfiles`
+- Installs a pinned, SHA-256-verified oh-my-posh binary (Linux: `~/.local/bin`) and downloads its themes
 
 ### Fedora
-- Bootstraps DNF Python bindings (`python3-libdnf5`) for Ansible on Fedora 41+
-- Adds repositories: Microsoft (PowerShell/dotnet), VS Code, 1Password, RPM Fusion (free + nonfree)
+- Bootstraps DNF Python bindings (`python3-libdnf5`) for Ansible on Fedora 41+ when missing
+- Adds repositories with verified GPG key fingerprints: Microsoft (PowerShell/dotnet), VS Code, 1Password, RPM Fusion (free + nonfree)
 - Upgrades the core group for AppStream metadata
 - Installs DNF packages (see `fedora_packages` in `default.config.yml`)
 - Adds Flathub (system + user remotes) and installs Flatpak apps per-user
@@ -90,9 +91,9 @@ All other values in `default.config.yml` are reasonable defaults — override on
 ### Fedora sway session (`configure_sway: true`)
 - Installs sway, waybar, fuzzel, swaylock/swayidle, mako, cliphist and portals as an extra GDM session; GNOME stays as it is
 - Adds the lizardbyte COPR and installs [Sunshine](https://github.com/LizardByte/Sunshine) for Moonlight streaming, with uinput access for remote input
-- Optional (`sway_enable_wayvnc: true`): sets up [wayvnc](https://github.com/any1/wayvnc) password (PAM) auth and
-  generates its RSA key, as a VNC fallback with clipboard sync. Off by default; its `exec` in the sway config is
-  commented out
+- Optional (`sway_enable_wayvnc: true`): installs [wayvnc](https://github.com/any1/wayvnc), sets up password (PAM) auth,
+  and generates its 4096-bit RSA key as a VNC fallback with clipboard sync. Off by default; its `exec` in the sway
+  config is commented out
 - The sway, waybar and Sunshine configs, the `remote-on`/`remote-off` scripts, and the systemd user units live in the
   chezmoi dotfiles. They run `~/.config/autostart` under sway, start toolbox containers at login (Ptyxis can't open a
   tab in a stopped container), and run Sunshine's packaged unit in the sway session only, restarting it if it dies
@@ -109,10 +110,10 @@ restores the monitors.
 - Adds Flathub and installs Flatpak apps per-user, including Silverblue-specific extras (VS Code, 1Password)
 
 ### macOS
-- Installs Homebrew, formulae, and casks via [geerlingguy.homebrew](https://github.com/geerlingguy/ansible-role-homebrew)
-- Optionally installs App Store apps via [geerlingguy.mas](https://github.com/geerlingguy/ansible-role-mas) (`configure_mas: true`)
+- Installs Homebrew, formulae, and casks via [geerlingguy.mac.homebrew](https://github.com/geerlingguy/ansible-collection-mac)
+- Optionally installs App Store apps via `geerlingguy.mac.mas` (`configure_mas: true`)
 - Configures system defaults (Dock auto-hide, icon size, VS Code key repeat)
-- Manages Dock items via [geerlingguy.mac.dock](https://github.com/geerlingguy/ansible-collection-mac)
+- Manages Dock items via `geerlingguy.mac.dock`
 
 ## Feature flags
 
@@ -120,7 +121,7 @@ Set these in `config.yml` to enable/disable sections:
 
 ```yaml
 configure_dotfiles: true   # chezmoi setup
-configure_linux: true      # Fedora/Debian tasks
+configure_linux: true      # Fedora / Silverblue tasks
 configure_macos: true      # macOS tasks
 configure_mas: false       # App Store (requires prior sign-in)
 configure_dock: true       # macOS Dock management
@@ -132,40 +133,48 @@ configure_sway: false      # sway session + Sunshine (Fedora)
 ```
 dev_workstation/
 ├── roles/
-│   ├── packages/          # Repo setup + DNF/APT package installation
+│   ├── packages/          # Repo setup + DNF / rpm-ostree package installation
 │   │   ├── tasks/
 │   │   │   ├── main.yml
 │   │   │   ├── fedora.yml
-│   │   │   └── debian.yml   # untested
+│   │   │   └── silverblue.yml
+│   │   ├── handlers/
 │   │   └── defaults/
-│   ├── apps/              # Flatpak (Fedora) and cask/MAS (macOS)
+│   ├── apps/              # Flatpak (Fedora / Silverblue)
 │   │   └── tasks/
 │   │       ├── main.yml
 │   │       └── fedora.yml
-│   ├── sway/              # sway session, Sunshine, optional wayvnc (Fedora)
-│   ├── dotfiles/          # chezmoi install, init, apply
+│   ├── toolbox/           # Fedora / Arch toolbox containers
 │   │   └── tasks/
-│   └── system/            # OS-level config (macOS defaults, Dock)
+│   │       ├── main.yml
+│   │       ├── containers.yml
+│   │       ├── container.yml
+│   │       └── silverblue.yml
+│   ├── sway/              # sway session, Sunshine, optional wayvnc (Fedora)
+│   ├── dotfiles/          # chezmoi install, init, apply + oh-my-posh
+│   │   └── tasks/
+│   └── system/            # OS-level config (default shell, macOS defaults, Dock)
 │       ├── tasks/
 │       └── handlers/
-├── molecule/              # Integration tests (Fedora container)
-├── .github/workflows/     # CI (lint + syntax + molecule)
+├── .github/workflows/     # CI (lint + syntax + macOS check + Trivy)
+├── bootstrap.sh           # Fresh-machine bootstrap script
 ├── main.yml               # Playbook entry point
 ├── default.config.yml     # Default configuration (commit this)
 ├── config.yml             # Personal overrides (git-ignored, create this)
-├── requirements.yml       # Ansible collections and macOS roles
+├── requirements.yml       # Pinned Ansible collections and macOS role
 └── ansible.cfg
 ```
 
 ## Tags
 
-Run specific roles without executing the full playbook:
+Run specific roles without executing the full playbook (user-only tags like `dotfiles` and `toolbox` do not need `--ask-become-pass`):
 
 ```bash
 ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags packages
 ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags apps
-ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags dotfiles
+ansible-playbook main.yml -i localhost, -c local --tags toolbox
 ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags sway
+ansible-playbook main.yml -i localhost, -c local --tags dotfiles
 ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags system
 ```
 
@@ -175,7 +184,6 @@ ansible-playbook main.yml -i localhost, -c local --ask-become-pass --tags system
 yamllint .
 ansible-lint
 ansible-playbook main.yml --syntax-check
-molecule test   # requires Docker
 ```
 
 ## License

@@ -17,7 +17,7 @@ configure_sway: false  # sway session alongside GNOME (Fedora only)
 
 # =============================================================================
 # macOS — Homebrew formulae
-# Managed by the geerlingguy.homebrew role.
+# Managed by the geerlingguy.mac.homebrew role.
 # =============================================================================
 homebrew_installed_packages:
   - chezmoi
@@ -43,15 +43,14 @@ homebrew_cask_apps:
   - obsidian
   - visual-studio-code
 
-homebrew_taps:
-  - homebrew/cask-fonts
+homebrew_taps: []
 
 homebrew_upgrade_all_packages: false
 homebrew_use_brewfile: false
 homebrew_clear_cache: true
 homebrew_check_for_updates: false
 homebrew_update_homebrew: false
-homebrew_install_path: "{{ '/opt/homebrew' if ansible_machine == 'arm64' else '/usr/local' }}"
+homebrew_install_path: "{{ '/opt/homebrew' if ansible_facts['machine'] == 'arm64' else '/usr/local' }}"
 homebrew_folders_additional: []
 homebrew_folders_base: []
 
@@ -155,7 +154,6 @@ sway_packages:
   - swayidle
   - swaylock
   - waybar
-  - wayvnc
   - wl-clipboard
   - xdg-desktop-portal-wlr
 
@@ -193,13 +191,13 @@ silverblue_toolbox_packages:
   - zsh
 
 # =============================================================================
-# Toolboxes (Fedora hosts) — created if missing, never removed. Every box gets
-# toolbox_common_packages for its distro plus its own `packages`. Override the
-# list in config.yml; rename a box by removing it by hand first.
+# Toolboxes (standard Fedora hosts) — created if missing, never removed.
+# Every box gets toolbox_common_packages for its distro plus its own `packages`.
+# Override the list in config.yml; rename a box by removing it by hand first.
 # =============================================================================
 toolboxes:
-  - name: fedora-toolbox-44
-    image: registry.fedoraproject.org/fedora-toolbox:44
+  - name: "fedora-toolbox-{{ ansible_facts['distribution_major_version'] }}"
+    image: "registry.fedoraproject.org/fedora-toolbox:{{ ansible_facts['distribution_major_version'] }}"
   - name: arch
     image: quay.io/toolbx/arch-toolbox:latest
 
@@ -228,10 +226,26 @@ silverblue_extra_flatpak_apps:
   - com.visualstudio.code
 
 # =============================================================================
-# oh-my-posh themes
+# Pinned CLI binaries (Linux) — update versions and SHA-256 checksums together
 # =============================================================================
+chezmoi_version: "2.74.2"
+chezmoi_checksums:
+  amd64: "sha256:5f2024119a1860f18f2243b892dd43a79f0fefe2ebef9786ee143f4d5fd69ccb"
+  arm64: "sha256:bb1521dd02aff3967d61937213110e79ddd6e181e0856cf51e80dba01fda245f"
+
+omp_version: "33.4.2"
+omp_checksums:
+  amd64: "sha256:87817a0cdc77ebb8d037784bc13544966e4a3010dd4f18ebf0ebcb306e284aa2"
+  arm64: "sha256:0b7624ee34f11d616d8d0f03a3762518d379b14e89d2d34928281975eccbd0f2"
+
+# =============================================================================
+# oh-my-posh themes (pinned to omp_version tag)
+# =============================================================================
+omp_theme_base_url: "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/v{{ omp_version }}/themes"
 omp_themes:
-  - url: https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/kali.omp.json
+  - url: "{{ omp_theme_base_url }}/kali.omp.json"
     dest: kali.omp.json
-  - url: https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/microverse-power.omp.json
+    checksum: "sha256:cf10f4f2ab0c69828a9eac28c47d63e137eac13efab5751e11f33a4220de930d"
+  - url: "{{ omp_theme_base_url }}/microverse-power.omp.json"
     dest: microverse-power.omp.json
+    checksum: "sha256:aaf2c784da2a0898fd12c47b38b2a3fb582fb5356e6574d4573cc99bf3dcfd79"

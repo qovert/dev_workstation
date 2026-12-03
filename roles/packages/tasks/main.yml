@@ -11,9 +11,3 @@
   when:
     - is_silverblue | default(false) | bool
     - configure_linux | default(false) | bool
-
-- name: Configure Debian packages
-  ansible.builtin.include_tasks: debian.yml
-  when:
-    - is_debian | default(false) | bool
-    - configure_linux | default(false) | bool

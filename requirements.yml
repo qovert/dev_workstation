@@ -1,13 +1,12 @@
 ---
-# macOS-only roles — only required when running against a macOS target.
-# On Fedora/Linux these are never loaded and do not need to be installed.
+# macOS-only role — only required when running against a macOS target.
+# On Fedora/Linux this is never loaded and does not need to be installed.
 roles:
   - name: elliotweiser.osx-command-line-tools
-  - name: geerlingguy.homebrew
-  - name: geerlingguy.mas
+    version: "2.3.0"
 
 collections:
   - name: community.general
-    version: ">=3.0.0"
+    version: "12.6.1"
   - name: geerlingguy.mac
-    version: ">=3.0.0"
+    version: "5.1.0"

@@ -1,6 +1,6 @@
 ---
 galaxy_info:
   author: qovert
-  description: Package installation for Fedora and Debian-family systems
+  description: Package installation for Fedora and Fedora Silverblue
   license: MIT
   min_ansible_version: "2.15"

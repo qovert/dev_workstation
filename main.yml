@@ -2,7 +2,7 @@
 - name: Development Workstation Setup
   hosts: all
   gather_facts: true
-  become: true
+  become: false
 
   vars_files:
     - default.config.yml
@@ -19,14 +19,24 @@
           skip: true
       tags: always
 
+    - name: Refuse running playbook directly as root
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['user_uid'] | int != 0
+        fail_msg: >-
+          Run ansible-playbook as your normal user with --ask-become-pass,
+          not via sudo or as root.
+      tags: always
+
     - name: Validate required variables
       ansible.builtin.assert:
         that:
           - github_username is defined
           - github_username | length > 0
+          - github_username is match('^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')
         fail_msg: >-
-          github_username must be set in default.config.yml or passed via
-          -e github_username=<your-github-username>
+          github_username must be a valid GitHub username set in config.yml,
+          GITHUB_USERNAME, or -e github_username=<your-github-username>
       when: configure_dotfiles | default(false) | bool
       tags: always
 
@@ -38,22 +48,45 @@
 
     - name: Set OS facts
       ansible.builtin.set_fact:
-        is_macos: "{{ ansible_system == 'Darwin' }}"
-        is_fedora: "{{ ansible_distribution == 'Fedora' }}"
-        is_debian: "{{ ansible_os_family == 'Debian' }}"
-        is_linux: "{{ ansible_system == 'Linux' }}"
-        is_silverblue: "{{ ansible_distribution == 'Fedora' and ostree_booted_stat.stat.exists }}"
-        user_home: "{{ lookup('env', 'HOME') }}"
+        is_macos: "{{ ansible_facts['system'] == 'Darwin' }}"
+        is_fedora: "{{ ansible_facts['distribution'] == 'Fedora' }}"
+        is_linux: "{{ ansible_facts['system'] == 'Linux' }}"
+        is_silverblue: "{{ ansible_facts['distribution'] == 'Fedora' and ostree_booted_stat.stat.exists }}"
+        user_home: "{{ ansible_facts['user_dir'] }}"
+        target_user: "{{ ansible_facts['user_id'] }}"
       tags: always
+
+    - name: Check DNF Python bindings (Fedora 41+)
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - import libdnf5
+      register: libdnf5_check
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - is_fedora | bool
+        - ansible_facts['distribution_major_version'] | int >= 41
+        - not (is_silverblue | bool)
+      tags:
+        - packages
+        - sway
 
     - name: Bootstrap DNF Python bindings (Fedora 41+)
       ansible.builtin.raw: dnf install -y python3-libdnf5 python3-dnf
+      become: true
       when:
-        - ansible_distribution == 'Fedora'
-        - ansible_distribution_major_version | int >= 41
-        - not is_silverblue
-      changed_when: false
-      tags: always
+        - is_fedora | bool
+        - ansible_facts['distribution_major_version'] | int >= 41
+        - not (is_silverblue | bool)
+        - libdnf5_check.rc != 0
+        - not ansible_check_mode
+      changed_when: true
+      tags:
+        - packages
+        - sway
 
   roles:
     - role: packages
@@ -68,7 +101,7 @@
     - role: sway
       when:
         - is_fedora | bool
-        - not is_silverblue | bool
+        - not (is_silverblue | bool)
         - configure_sway | default(false) | bool
       tags: sway
 
@@ -83,18 +116,18 @@
     - name: Install Xcode Command Line Tools
       ansible.builtin.include_role:
         name: elliotweiser.osx-command-line-tools
+        apply:
+          become: true
       when:
-        - is_macos
+        - is_macos | bool
         - configure_macos | default(false) | bool
       tags: macos
 
     - name: Install Homebrew
       ansible.builtin.include_role:
-        name: geerlingguy.homebrew
-        apply:
-          become: false
+        name: geerlingguy.mac.homebrew
       when:
-        - is_macos
+        - is_macos | bool
         - configure_macos | default(false) | bool
       tags:
         - macos
@@ -102,11 +135,9 @@
 
     - name: Install Mac App Store CLI
       ansible.builtin.include_role:
-        name: geerlingguy.mas
-        apply:
-          become: false
+        name: geerlingguy.mac.mas
       when:
-        - is_macos
+        - is_macos | bool
         - configure_macos | default(false) | bool
         - configure_mas | default(false) | bool
       tags:
