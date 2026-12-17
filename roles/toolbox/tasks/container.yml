@@ -1,15 +1,13 @@
 ---
-# One entry of `toolboxes`: {name, image, packages?}. Containers are only
-# created, never removed or recreated; rename by removing one by hand.
+# One entry of `toolboxes`: {name, image?, packages?}. Without an image,
+# toolbox picks its default: the Fedora toolbox image matching the host's
+# release. Containers are only created, never removed or recreated, so a box
+# stays on the release it was created with; rename by removing one by hand.
 - name: "Create toolbox {{ toolbox.name }}"
+  vars:
+    image_args: "{{ ['--image', toolbox.image] if (toolbox.image | default('') | length > 0) else [] }}"
   ansible.builtin.command:
-    argv:
-      - toolbox
-      - create
-      - --assumeyes
-      - --image
-      - "{{ toolbox.image }}"
-      - "{{ toolbox.name }}"
+    argv: "{{ ['toolbox', 'create', '--assumeyes'] + image_args + [toolbox.name] }}"
   when: toolbox.name not in toolbox_existing.stdout_lines
   changed_when: true
   become: false

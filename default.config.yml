@@ -227,10 +227,11 @@ silverblue_toolbox_packages:
 # Toolboxes (standard Fedora hosts) — created if missing, never removed.
 # Every box gets toolbox_common_packages for its distro plus its own `packages`.
 # Override the list in config.yml; rename a box by removing it by hand first.
+# `image` is optional: leave it out for the Fedora toolbox matching the host
+# release, or set it to pin a release or use another distro.
 # =============================================================================
 toolboxes:
   - name: "fedora-toolbox-{{ ansible_facts['distribution_major_version'] }}"
-    image: "registry.fedoraproject.org/fedora-toolbox:{{ ansible_facts['distribution_major_version'] }}"
   - name: arch
     image: quay.io/toolbx/arch-toolbox:latest
 
