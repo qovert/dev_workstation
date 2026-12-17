@@ -92,6 +92,9 @@ All other values in `default.config.yml` are reasonable defaults — override on
 - Works on Fedora Sway Spin or alongside GNOME on Fedora Workstation; installs sway, `sway-systemd`, waybar, fuzzel,
   `SwayNotificationCenter` (`swaync`), swaylock/swayidle, cliphist, `swappy`, `gamemode`, JetBrains Mono + Papirus icons,
   both `wlr` and `gtk` portals, and a pinned SHA-256-verified [yazi](https://yazi-rs.github.io/) binary (`~/.local/bin`)
+- On Fedora 45+, installs and enables the `oo7-daemon` Secret Service user unit. F45 replaced gnome-keyring with oo7,
+  which nothing starts outside GNOME, so without it libsecret apps (e.g. 1Password's 2FA token) can't store secrets.
+  GDM's packaged `pam_oo7` then unlocks the keyring with the login password
 - Applies dark GTK/portal theme defaults (`prefer-dark`, `Adwaita`, `Papirus-Dark`) via `gsettings`
 - Adds the lizardbyte COPR with GPG fingerprint verification and `includepkgs=Sunshine` and installs
   [Sunshine](https://github.com/LizardByte/Sunshine) for Moonlight streaming, with uinput access for remote input

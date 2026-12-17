@@ -130,6 +130,32 @@
   changed_when: true
   become: false
 
+# --- Secret Service (oo7) ----------------------------------------------------
+
+# Fedora 45 replaced gnome-keyring with oo7. oo7 ships no D-Bus activation file
+# and its user unit is disabled, so outside GNOME nothing provides
+# org.freedesktop.secrets: 1Password can't keep its 2FA token, and libsecret
+# apps fail. With the unit enabled, GDM's pam_oo7 (already in
+# /usr/lib/pam.d/gdm-password) hands the login password over and the keyring
+# unlocks at login.
+- name: Install oo7 Secret Service daemon
+  ansible.builtin.dnf5:
+    name:
+      - oo7-daemon
+      - pam_oo7
+    state: present
+  become: true
+  when: ansible_facts['distribution_major_version'] | int >= 45
+
+- name: Enable oo7 Secret Service for the user session
+  ansible.builtin.systemd_service:
+    name: oo7-daemon.service
+    scope: user
+    enabled: true
+  become: false
+  when: ansible_facts['distribution_major_version'] | int >= 45
+  tags: molecule-notest
+
 # --- Terminal file manager (yazi) -------------------------------------------
 
 - name: Install pinned yazi file manager
